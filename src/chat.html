@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ads investigator</title>
+<style>
+:root{color-scheme:light dark;--line:#8884;--soft:#8881}
+*{box-sizing:border-box}body{font:15px/1.5 system-ui,sans-serif;margin:0;height:100dvh;display:flex;flex-direction:column}
+header,form{display:flex;gap:8px;padding:10px 16px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+form{border:0;border-top:1px solid var(--line)}input,button{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px}
+#msg{flex:1;min-width:200px}main{flex:1;overflow:auto;padding:16px}main>div{max-width:900px;margin:0 auto 16px}
+.me{background:var(--soft);padding:10px 14px;border-radius:8px;font-weight:600}.log{font:13px/1.6 ui-monospace,Consolas,monospace;opacity:.8;overflow-wrap:anywhere}
+.refused,.error{color:#d33;font-weight:600}.check{color:#b36b00}h3{margin:18px 0 6px;font-size:16px}p{margin:6px 0;overflow-wrap:anywhere}li{overflow-wrap:anywhere}
+.scroll{overflow-x:auto}table{border-collapse:collapse}td,th{border:1px solid var(--line);padding:4px 10px;text-align:right}td:first-child,th:first-child{text-align:left}
+code,pre{font:13px ui-monospace,Consolas,monospace;background:var(--soft);overflow-wrap:anywhere}pre{padding:10px;white-space:pre-wrap}
+</style></head><body>
+<header><label>Client <input id="client" value="acme" size="12"></label><label>Session <input id="session" size="14"></label><button id="new" type="button">New session</button></header>
+<main id="out" aria-live="polite"></main>
+<form id="f"><input id="msg" aria-label="Message" placeholder="Ask a question. You can send another while it is working to redirect it." autocomplete="off"><button>Send</button></form>
+<script>
+const $=(id)=>document.getElementById(id),el=(tag,parent,cls)=>{const e=document.createElement(tag);if(cls)e.className=cls;parent.append(e);return e};
+const fresh=()=>{$("session").value="s-"+Math.random().toString(36).slice(2,8);$("out").replaceChildren()};fresh();$("new").onclick=fresh;
+// Text is only ever added as text, never as HTML, so nothing in the data can run in this page.
+function inline(s,to){for(const p of s.split(/(\*\*[^*]+\*\*|`[^`]+`)/)){if(/^\*\*.+\*\*$/.test(p))el("strong",to).textContent=p.slice(2,-2).replaceAll("`","");else if(/^`.+`$/.test(p))el("code",to).textContent=p.slice(1,-1);else to.append(p)}}
+function show(md,to){to.replaceChildren();let list,table,pre;for(const l of md.split("\n")){
+if(l.startsWith("```")){pre=pre?null:el("pre",to);list=table=null;continue}if(pre){pre.append(l+"\n");continue}
+if(l.startsWith("- ")){list??=el("ul",to);inline(l.slice(2),el("li",list));table=null;continue}list=null;
+if(l.startsWith("|")){if(/^\|[-:| ]+\|$/.test(l))continue;const head=!table;table??=el("table",el("div",to,"scroll"));const r=el("tr",table);l.slice(1,-1).split("|").forEach(c=>inline(c.trim(),el(head?"th":"td",r)));continue}table=null;
+if(l.startsWith("### "))el("h3",to).textContent=l.slice(4);else if(l.trim())inline(l,el("p",to))}}
+$("f").onsubmit=async(ev)=>{ev.preventDefault();const message=$("msg").value.trim();if(!message)return;$("msg").value="";const out=$("out");
+el("div",out,"me").textContent=message;const log=el("div",out,"log"),ans=el("div",out);let text="",buf="";
+const line=(type,t)=>{el("div",log,type).textContent=(type==="refused"?"REFUSED: ":type==="check"?"CHECK: ":"")+t};
+try{const res=await fetch("/chat",{method:"POST",headers:{"content-type":"application/json",accept:"text/event-stream"},body:JSON.stringify({client_id:$("client").value.trim(),session_id:$("session").value.trim(),message})});
+if(!res.ok){line("refused",(await res.json()).error);return}
+const rd=res.body.pipeThrough(new TextDecoderStream()).getReader();for(;;){const{done,value}=await rd.read();if(done)break;buf+=value;let i;while((i=buf.indexOf("\n\n"))>=0){const e=JSON.parse(buf.slice(6,i));buf=buf.slice(i+2);
+if(e.type==="answer"){text+=e.text;show(text,ans)}else if(e.type!=="done")line(e.type,e.text)}
+out.scrollTop=out.scrollHeight}}catch(e){line("error",e.message)}};
+</script></body></html>

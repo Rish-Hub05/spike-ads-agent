@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+data/
+test-runs/
+check*.mjs
+*.log
+# Sample client data is not ours to publish. The README says where to put it.
+fixtures/
+*.zip
+*.mp4
